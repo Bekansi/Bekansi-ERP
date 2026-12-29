@@ -1,0 +1,124 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Hosting</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Hosting.RpcTransportStats">
+            <summary>
+            Aggregate, content-free counters for the StreamJsonRpc outbound edge. The counters
+            deliberately separate JSON serialization, the handler's framing/copy body, and the
+            asynchronous pipe flush so large-page ownership is visible without logging cells.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Hosting.MeasuredSystemTextJsonFormatter">
+            <summary>
+            Behavior-preserving decorator for <see cref="T:StreamJsonRpc.SystemTextJsonFormatter"/>. All optional
+            StreamJsonRpc interfaces are forwarded so message factories, tracing, and the owner
+            JsonRpc instance continue to reach the underlying formatter.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Hosting.MeasuredHeaderDelimitedMessageHandler">
+            <summary>
+            Measures the synchronous HeaderDelimited body separately from its asynchronous
+            flush. StreamJsonRpc serializes and copies in <see cref="M:Microsoft.SqlTools.Sts2.Hosting.MeasuredHeaderDelimitedMessageHandler.Write(StreamJsonRpc.Protocol.JsonRpcMessage,System.Threading.CancellationToken)"/>, then flushes the
+            pipe under its ordered send semaphore.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Hosting.RpcTransportDiagnostics">
+            <summary>Best-effort private file for cumulative content-free RPC transport snapshots.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions">
+            <summary>Configuration for one STS2 session.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.Input">
+            <summary>Stream the session reads inbound messages from (multiplexer STS2 input).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.Output">
+            <summary>Stream the session writes outbound messages to (multiplexer STS2 output).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.RunId">
+            <summary>Run id stamped on every envelope and journal file.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.JournalDirectory">
+            <summary>
+            Per-run directory that directly contains this session's journal segments and
+            manifest (<c>&lt;log-dir&gt;/sts2/&lt;runId&gt;</c> in the product composition).
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.ServiceVersion">
+            <summary>Service version reported by initialize/ping.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.Drivers">
+            <summary>Registered database drivers, keyed by protocol driver name.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.ExportDirectory">
+            <summary>Directory export bundles are written to; defaults to the journal directory.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.CommandLine">
+            <summary>Command line with secrets removed, recorded in the journal manifest.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions.EnvelopeSinks">
+            <summary>
+            Extra envelope observers to attach to this session (SPEC §12). They see every
+            journaled envelope in seq order, best-effort. The session always registers a
+            metrics sink and a live-tail broadcast sink ahead of these.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Hosting.Sts2Session">
+            <summary>
+            One composed STS2 session (SPEC §3): the StreamJsonRpc gateway plus the
+            coordinator, journal, secret side table, and driver effect runner behind it.
+            Every v2 request is redacted, journaled, decided by Core, and answered from the
+            journaled output — the gateway holds no domain logic.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.Completion">
+            <summary>Faults when any core component dies unexpectedly; used for crash containment (R001).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.FatalReason">
+            <summary>Non-null once the session has entered fatal containment; the redacted reason.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.Coordinator">
+            <summary>The coordinator, exposed for lifecycle signals and diagnostics.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.LiveTail">
+            <summary>
+            The in-process live tail of the envelope stream (SPEC §12). Subscribe to feed a
+            diagnostic viewer or attached tool with every journaled envelope in seq order.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.Start(Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions)">
+            <summary>Builds and starts a session over the given streams.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.Start(Microsoft.SqlTools.Sts2.Hosting.Sts2SessionOptions,System.IO.Pipelines.PipeWriter,System.IO.Pipelines.PipeReader)">
+            <summary>
+            Builds the product session directly over the multiplexer's pipes, avoiding a
+            second stream-backed pipe layer while retaining the public stream composition API.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.SignalLifecycleAsync(System.String)">
+            <summary>
+            Posts a lifecycle signal and returns only after the PUMP journaled it and flushed
+            — a real write-ahead barrier, not a fire-and-flush (R002, SPEC §6.2). The
+            multiplexer's bounded shutdown/exit wait depends on this meaning "durable".
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.DisposeAsync">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.RedactedFailureReason(System.String,System.Exception)">
+            <summary>Stable client-visible component failure text with no exception message data.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.EnterFatal(System.String)">
+            <summary>
+            Enters fatal containment exactly once: records the reason, fails every pending
+            request with <c>Sts2.Unavailable</c>, and faults <see cref="P:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.Completion"/> so the
+            multiplexer marks the channel dead while legacy traffic continues.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Hosting.Sts2Session.GatewayTarget">
+            <summary>The thin RPC surface; every method funnels into the coordinator.</summary>
+        </member>
+    </members>
+</doc>

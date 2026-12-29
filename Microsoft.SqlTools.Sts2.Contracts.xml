@@ -1,0 +1,132 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Contracts</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults">
+            <summary>Pinned defaults (SPEC §11.2). Changing a value is a SPEC-CHANGE / deviation-log entry.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.PageRows">
+            <summary>Max rows per page (<c>sts2.results.pageRows</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.PageBytes">
+            <summary>Max bytes per page (<c>sts2.results.pageBytes</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.WindowPages">
+            <summary>Unacked pages per query (<c>sts2.results.windowPages</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.MaxCellBytes">
+            <summary>Cell truncation threshold (<c>sts2.results.maxCellBytes</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.TruncatedPrefixBytes">
+            <summary>Retained prefix for truncated cells (<c>sts2.results.truncatedPrefixBytes</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.MaxFrameBytes">
+            <summary>Max transport frame (<c>sts2.transport.maxFrameBytes</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.JournalSegmentBytes">
+            <summary>Journal segment rotation size (<c>sts2.journal.segmentBytes</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.JournalFlushIntervalMs">
+            <summary>Journal flush interval bound (<c>sts2.journal.flushIntervalMs</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.QueryDefaultTimeoutMs">
+            <summary>Default query timeout; 0 means provider default (<c>sts2.query.defaultTimeoutMs</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.ConnectTimeoutMs">
+            <summary>Default connect timeout (<c>sts2.connection.connectTimeoutMs</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.MaxConnections">
+            <summary>Max concurrent connections; beyond fails with Sts2.Busy (<c>sts2.runtime.maxConnections</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.CloseTimeoutMs">
+            <summary>Bounded close after cancellation (<c>sts2.runtime.closeTimeoutMs</c>).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2Defaults.ExitFlushMs">
+            <summary>Bounded journal flush before exit/shutdown forwards (<c>sts2.runtime.exitFlushMs</c>).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Contracts.Sts2JsonRpcCodes">
+            <summary>
+            Stable numeric JSON-RPC error codes per Sts2 error identity (SPEC §7.6: numeric
+            on the wire, string identity in <c>error.data.code</c>).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Contracts.Sts2JsonRpcCodes.For(System.String)">
+            <summary>Maps an <see cref="T:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes"/> identity to its numeric JSON-RPC code.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes">
+            <summary>
+            Stable STS2 error identities carried in <c>error.data.code</c> (SPEC §7.6).
+            JSON-RPC <c>error.code</c> stays numeric; these strings are the contract.
+            Removing or changing a value is a SPEC-CHANGE.
+            </summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.ConnectionFailedAuth">
+            <summary>Connection failed during authentication.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.ConnectionFailedNetwork">
+            <summary>Connection failed at the network layer.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.ConnectionFailedTimeout">
+            <summary>Connection attempt timed out.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.QueryFailedServer">
+            <summary>The server reported a query error.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.QueryFailedTransport">
+            <summary>The transport failed while a query was streaming.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.Canceled">
+            <summary>The operation was canceled by a journaled cancel message.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.Busy">
+            <summary>The target resource is busy (for example a second active query on one connection).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.InvalidRequest">
+            <summary>The request was structurally invalid or carried an unsupported mustUnderstand_ field.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.NotFound">
+            <summary>The referenced id is unknown.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.Unavailable">
+            <summary>STS2 is dead or not running; legacy traffic is unaffected.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2ErrorCodes.Internal">
+            <summary>An unexpected internal failure; details live in the journal, never the wire.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Contracts.Sts2MethodInfo">
+            <summary>One v2 wire method (SPEC §7.2). Removing or changing an entry is a SPEC-CHANGE.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Contracts.Sts2MethodInfo.Name">
+            <summary>Full method name including the <c>v2/</c> prefix.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Contracts.Sts2MethodInfo.Kind">
+            <summary><c>request</c>, <c>server notification</c>, or <c>client notification</c>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Contracts.Sts2MethodInfo.Summary">
+            <summary>One-line summary from the spec method table.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Contracts.Sts2MethodInfo.Milestone">
+            <summary>Milestone in which the method becomes live.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Contracts.Sts2MethodInfo.Toy">
+            <summary>True for the M1 toy surface that is removed before preview.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Contracts.Sts2Methods">
+            <summary>The v2 method registry CONTRACT.md is generated from.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Contracts.Sts2Methods.All">
+            <summary>All methods, implemented and planned, in spec table order.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Contracts.Sts2WireConstants">
+            <summary>Wire-level constants pinned by docs/sts2/SPEC.md §7.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2WireConstants.SpecVersion">
+            <summary>The STS2 spec version returned by <c>v2/initialize</c> and <c>v2/diagnostics.ping</c>.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Contracts.Sts2WireConstants.MethodPrefix">
+            <summary>Prefix that routes a JSON-RPC method to STS2 (SPEC §6.2).</summary>
+        </member>
+    </members>
+</doc>

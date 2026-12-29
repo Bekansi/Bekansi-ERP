@@ -1,0 +1,229 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Multiplexer</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.ISts2LifecycleSink">
+            <summary>
+            Receives lifecycle mirroring from the multiplexer (SPEC §6.2). The legacy channel
+            owns the JSON-RPC <c>shutdown</c> response; STS2 only observes these signals, so it
+            can never emit a duplicate response (I14).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.ISts2LifecycleSink.OnShutdownAsync">
+            <summary>
+            Mirror of the legacy <c>shutdown</c> request, delivered before the raw frame is
+            forwarded to legacy. Implementations must not write any JSON-RPC response for
+            it. The returned task completes when STS2 has flushed its journals; the
+            multiplexer waits at most <see cref="P:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions.ExitFlushMilliseconds"/>
+            before forwarding anyway. The bounded wait matters here because this repo's
+            legacy host calls <c>Environment.Exit(0)</c> from its shutdown handler and never
+            expects an <c>exit</c> notification (DECISIONS.md RF-0011).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.ISts2LifecycleSink.OnExitAsync">
+            <summary>
+            Mirror of the legacy <c>exit</c> notification, delivered before the raw
+            notification is forwarded to legacy. Same flush semantics and bound as
+            <see cref="M:Microsoft.SqlTools.Sts2.Multiplexer.ISts2LifecycleSink.OnShutdownAsync"/>.
+            </summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.FrameHeaderStatus.NeedMoreData">
+            <summary>Not enough buffered bytes to finish the header block.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.FrameHeaderStatus.HeaderParsed">
+            <summary>Header parsed; caller must wait until the full payload is buffered.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.FrameHeaderStatus.OversizedFrame">
+            <summary>Declared payload exceeds the configured maximum (SPEC §6.1).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.FrameHeaderStatus.MalformedHeader">
+            <summary>The header block is unparseable; framing cannot continue.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcFraming">
+            <summary>Incremental Content-Length frame scanning (SPEC §6.1).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcFraming.MaxHeaderBytes">
+            <summary>Upper bound on a sane header block; beyond this the stream is degraded.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcFraming.TryParseHeader(System.Buffers.ReadOnlySequence{System.Byte}@,System.Int32,System.Int32@,System.Int64@)">
+            <summary>
+            Attempts to parse one frame header at the start of <paramref name="buffer"/>.
+            Accepts <c>Content-Length:33</c>, <c>Content-Length: 33</c>, case-insensitive
+            names, and additional headers such as <c>Content-Type</c>.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcFraming.BuildFrame(System.ReadOnlySpan{System.Byte})">
+            <summary>Builds a canonical <c>Content-Length</c> framed message around <paramref name="payload"/>.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcMessageInfo">
+            <summary>
+            Top-level routing facts about a JSON-RPC payload. <see cref="P:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcMessageInfo.IdRawJson"/> preserves
+            the exact original textual representation of the id (SPEC §6.3).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcMessageInfo.#ctor(System.Boolean,System.String,System.Boolean,System.Boolean,System.String)">
+            <summary>
+            Top-level routing facts about a JSON-RPC payload. <see cref="P:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcMessageInfo.IdRawJson"/> preserves
+            the exact original textual representation of the id (SPEC §6.3).
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcMessageInspector">
+            <summary>
+            Minimal top-level inspection with <see cref="T:System.Text.Json.Utf8JsonReader"/>. Never materializes
+            nested payloads (SPEC §6.1: routing must not deserialize full payloads).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.JsonRpcMessageInspector.InspectOutbound(System.ReadOnlySpan{System.Byte})">
+            <summary>
+            Inspects output from the trusted STS2/legacy hosts. StreamJsonRpc writes the
+            method before the potentially large params object. Contract-defined server
+            notifications never carry an id, so they can be classified without walking
+            every nested result cell. Requests that present an id before their method keep
+            the ordinary rewrite path.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions">
+            <summary>Configuration for <see cref="T:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer"/>. Defaults match SPEC §11.2.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions.MaxFrameBytes">
+            <summary>Maximum accepted frame size in bytes (<c>sts2.transport.maxFrameBytes</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions.ExitFlushMilliseconds">
+            <summary>
+            Bounded wait for the STS2 journal flush before an <c>exit</c> notification is
+            forwarded to legacy (<c>sts2.runtime.exitFlushMs</c>).
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions.OutboundRequestIdTtl">
+            <summary>Time-to-live for outbound server-request id table entries.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions.TimeProvider">
+            <summary>Clock used for id-table expiry; injectable for tests.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions.DiagnosticListener">
+            <summary>
+            Receives multiplexer diagnostics. Implementations must never write to stdout
+            (SPEC §6.6). Invoked inline; keep it fast and non-throwing.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnostic">
+            <summary>A structured multiplexer diagnostic (never written to stdout).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnostic.#ctor(System.String,System.String)">
+            <summary>A structured multiplexer diagnostic (never written to stdout).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes">
+            <summary>Stable diagnostic codes emitted by <see cref="T:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer"/>.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.MalformedPayload">
+            <summary>A frame's JSON payload could not be minimally parsed; raw bytes were forwarded to legacy.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.MalformedHeader">
+            <summary>The header block was unparseable; the multiplexer degraded to forwarding all inbound bytes to legacy.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.OversizedFrame">
+            <summary>A frame exceeded <see cref="P:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions.MaxFrameBytes"/> and was forwarded raw to legacy.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.UnknownResponseId">
+            <summary>An inbound response id had no entry in the rewrite table; the frame went to legacy.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.Sts2Dead">
+            <summary>Traffic for the STS2 channel was synthesized or dropped because STS2 is dead.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.LifecycleSinkError">
+            <summary>The lifecycle sink threw or timed out.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.PumpFailure">
+            <summary>A pump loop failed unexpectedly.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerDiagnosticCodes.TransportStats">
+            <summary>Aggregate, content-free transport counters emitted at safe lifecycle checkpoints.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerTransportStats">
+            <summary>
+            Process-local, content-free counters for the virtual-channel to stdout path.
+            Recording is allocation-free; JSON snapshots are materialized only at query
+            terminals and lifecycle checkpoints.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.OutboundRequestIdTable">
+            <summary>
+            Maps rewritten public ids of server-initiated requests back to their originating
+            channel and exact original id representation (SPEC §6.3, I13). A plain
+            id-to-channel table is insufficient because both channels can emit id 1.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.OutboundRequestIdTable.Register(Microsoft.SqlTools.Sts2.Multiplexer.ChannelKind,System.String)">
+            <summary>Registers an outbound request and returns its globally unique public id.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.OutboundRequestIdTable.TryConsume(System.String,Microsoft.SqlTools.Sts2.Multiplexer.ChannelKind@,System.String@)">
+            <summary>Consumes the entry for an inbound response; one shot, so duplicates miss.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer">
+            <summary>
+            Owns the real stdio pair when STS2 is enabled (SPEC §6). Routes inbound frames to
+            the legacy or STS2 virtual channel by top-level inspection only, rewrites outbound
+            server-initiated request ids to globally unique values, mirrors <c>shutdown</c>/<c>exit</c>
+            lifecycle to STS2, serializes all stdout writes through a single writer, and
+            contains STS2 crashes so legacy traffic continues.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.#ctor(System.IO.Stream,System.IO.Stream,Microsoft.SqlTools.Sts2.Multiplexer.MultiplexerOptions)">
+            <summary>Creates a multiplexer over the real stdio streams. Call <see cref="M:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.Start(Microsoft.SqlTools.Sts2.Multiplexer.ISts2LifecycleSink)"/> to begin pumping.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.LegacyInput">
+            <summary>Stream the legacy service host reads its inbound messages from.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.LegacyOutput">
+            <summary>Stream the legacy service host writes its outbound messages to.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.Sts2Input">
+            <summary>Stream the STS2 host reads its inbound messages from.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.Sts2Output">
+            <summary>Stream the STS2 host writes its outbound messages to.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.Sts2InputReader">
+            <summary>
+            Direct STS2 inbound endpoint for the in-process composition root. Keeping this
+            internal avoids expanding the multiplexer API while bypassing a redundant
+            PipeReader-to-Stream-to-PipeReader adapter in the RPC transport.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.Sts2OutputWriter">
+            <summary>
+            Direct STS2 outbound endpoint for the in-process composition root. The
+            multiplexer remains the reader/owner and therefore retains backpressure.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.OutstandingServerRequestCount">
+            <summary>Outstanding rewritten server-request ids; exposed internally for invariants/tests.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.Completion">
+            <summary>Completes when all pump loops have stopped (stdin EOF or disposal).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.Start(Microsoft.SqlTools.Sts2.Multiplexer.ISts2LifecycleSink)">
+            <summary>Starts the inbound and outbound pump loops. May be called once.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.MarkSts2Dead(System.String,System.String)">
+            <summary>
+            Marks the STS2 channel dead (SPEC §6.5): emits one <c>v2/fatal</c> notification,
+            drops STS2 id-table entries, and causes future <c>v2/*</c> requests to receive a
+            synthesized <c>Sts2.Unavailable</c> error. Legacy traffic continues. Idempotent.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.DisposeAsync">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Multiplexer.StdioMultiplexer.ReplaceId(System.ReadOnlySpan{System.Byte},System.String,System.Boolean)">
+            <summary>
+            Returns the payload with its top-level id replaced. This runs only for
+            server-initiated requests and their responses, never on the routing hot path.
+            A restored id is written as raw JSON so its exact original token spelling
+            survives (SPEC §6.3), including string escapes and numeric notation.
+            </summary>
+        </member>
+    </members>
+</doc>

@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Bootstrap</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Bootstrap.Sts2Bootstrap">
+            <summary>
+            STS2 composition root, called from the legacy <c>Program.Main</c> (the SPEC §5 seam).
+            Owns activation flags: legacy argument parsing never sees <c>--enable-sts2</c>.
+            </summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Bootstrap.Sts2Bootstrap.EnableFlag">
+            <summary>Command-line flag that activates STS2 (SPEC §5.2).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Bootstrap.Sts2Bootstrap.EnableEnvironmentVariable">
+            <summary>Environment variable that activates STS2 when set to <c>1</c> (SPEC §5.2).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Bootstrap.Sts2Bootstrap.IsEnabled(System.String[])">
+            <summary>Returns true when STS2 activation is requested (SPEC §5.2).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Bootstrap.Sts2Bootstrap.TryStart(System.String[],System.String)">
+            <summary>
+            Starts STS2 when enabled: takes ownership of the real console streams, starts
+            the multiplexer and the STS2 RPC host, and returns the virtual legacy stream
+            pair. When disabled, returns <see cref="P:Microsoft.SqlTools.Sts2.Bootstrap.Sts2BootstrapHandle.Disabled"/> and
+            touches nothing: no multiplexer, no STS2 runtime, no files (SPEC §2.2, §5.3).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Bootstrap.Sts2Bootstrap.SanitizeCommandLine(System.String[])">
+            <summary>
+            Records the command line for the journal manifest by SHAPE, not by blocklist
+            (R033): flag NAMES are kept verbatim (they aren't secret and are useful forensics),
+            but every value/positional — which can carry a connection string, access token, or
+            user-specific path — is redacted, including the inline value of <c>--flag=value</c>.
+            The old substring-"password" filter missed tokens, connection strings, and
+            next-argument value forms.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Bootstrap.Sts2Bootstrap.SessionLifecycleSink">
+            <summary>
+            Journals the mirrored lifecycle signal and flushes before legacy can act on it
+            (this repo's legacy host exits the process from shutdown, RF-0011).
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Bootstrap.Sts2BootstrapHandle">
+            <summary>
+            Owns the STS2 runtime pieces for one process run (SPEC §5.1). When disabled, the
+            legacy stream properties are null so <c>ServiceHost.Initialize(null, null)</c>
+            keeps its existing console-stream behavior untouched.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Bootstrap.Sts2BootstrapHandle.IsEnabled">
+            <summary>True when STS2 was activated for this run.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Bootstrap.Sts2BootstrapHandle.LegacyInputStream">
+            <summary>Virtual stream legacy reads from, or null when STS2 is disabled.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Bootstrap.Sts2BootstrapHandle.LegacyOutputStream">
+            <summary>Virtual stream legacy writes to, or null when STS2 is disabled.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Bootstrap.Sts2BootstrapHandle.DisposeAsync">
+            <summary>
+            Flushes and closes STS2 without blocking legacy shutdown indefinitely (SPEC §5.1).
+            </summary>
+        </member>
+    </members>
+</doc>

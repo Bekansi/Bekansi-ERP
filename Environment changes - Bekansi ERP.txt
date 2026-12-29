@@ -1,0 +1,22 @@
+# Terminal Environment Changes
+
+## Extension: GitHub.copilot-chat
+
+Enables use of `copilot-debug` command in the terminal
+
+- `COPILOT_DEBUG_NONCE=5650605ba7a495474093bb415ae9b7a4`
+- `PATH=${env:PATH};c:\Users\PaPa\AppData\Roaming\Code\User\globalStorage\github.copilot-chat\debugCommand`
+
+## Extension: Anthropic.claude-code
+
+- `CLAUDE_CODE_SSE_PORT=38857`
+
+## Extension: vscode.git
+
+Enables the following features: git auth provider
+
+- `GIT_ASKPASS=c:\Users\PaPa\AppData\Roaming\Code\User\globalStorage\vscode.git\askpass\70789581cae28aa7\askpass.sh`
+- `VSCODE_GIT_ASKPASS_NODE=C:\Users\PaPa\AppData\Local\Programs\Microsoft VS Code\Code.exe`
+- `VSCODE_GIT_ASKPASS_EXTRA_ARGS=`
+- `VSCODE_GIT_ASKPASS_MAIN=c:\Users\PaPa\AppData\Roaming\Code\User\globalStorage\vscode.git\askpass\70789581cae28aa7\askpass-main.js`
+- `VSCODE_GIT_IPC_HANDLE=\\.\pipe\vscode-git-1ac16b1eef-sock`

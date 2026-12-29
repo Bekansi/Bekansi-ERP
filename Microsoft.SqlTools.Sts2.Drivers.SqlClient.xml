@@ -1,0 +1,197 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Drivers.SqlClient</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientConnectionString">
+            <summary>
+            Builds secret-bearing SqlClient provider state inside the driver boundary
+            (server-free and directly unit-testable through InternalsVisibleTo).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientConnectionString.Build(Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest)">
+            <summary>Builds the connection string and returns the optional access token to attach.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientDriver">
+            <summary>
+            Production driver over Microsoft.Data.SqlClient (SPEC §10.2). Validates T-SQL
+            semantics, SQL Server type metadata, and TDS error/cancellation behavior.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientDriver.#ctor">
+            <summary>Creates the production SqlClient driver.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientDriver.#ctor(System.Func{Microsoft.Data.SqlClient.SqlConnection,System.Threading.CancellationToken,System.Threading.Tasks.Task},System.Func{Microsoft.Data.SqlClient.SqlConnection,System.Threading.CancellationToken,System.Threading.Tasks.Task{Microsoft.SqlTools.Sts2.Abstractions.ServerInfo}},System.Func{Microsoft.Data.SqlClient.SqlConnection,System.Threading.Tasks.ValueTask})">
+            <summary>Internal lifecycle seam for server-free failure-path tests.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientDriver.Name">
+            <inheritdoc/>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientDriver.Capabilities">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientDriver.OpenAsync(Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientErrorMapping">
+            <summary>Maps SqlClient failures to stable Sts2.* codes (server-free, unit-testable).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientErrorMapping.ClassifyOpen(Microsoft.Data.SqlClient.SqlException)">
+            <summary>Classifies a connection-open failure.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientErrorMapping.ClassifyQuery(Microsoft.Data.SqlClient.SqlException)">
+            <summary>Classifies provider failures raised while executing or streaming a query.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientErrorMapping.ServerDetail(Microsoft.Data.SqlClient.SqlException)">
+            <summary>Builds the server-error detail from the first SqlError, if any.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientSession">
+            <summary>One open SQL Server session (SPEC §10.2). Page-by-page streaming, real cancel.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientSession.PumpResultSetAsync(Microsoft.Data.SqlClient.SqlDataReader,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean,System.Boolean,System.Collections.Concurrent.ConcurrentQueue{Microsoft.SqlTools.Sts2.Abstractions.ServerMessage},System.Threading.CancellationToken)">
+            <summary>Streams one result set page-by-page (no full-result buffering).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientSession.RegisterProviderCancellation(System.Threading.CancellationToken,System.Action)">
+            <summary>
+            Registers synchronous provider cancellation without ever invoking provider code on
+            the thread that signals the token. Provider cancellation is best effort; blocking or
+            throwing callbacks are isolated on a worker and cannot delay terminal acknowledgement.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientSpatialValueReader">
+            <summary>
+            Converts SQL Server's native CLR serialization to complete AsBinaryZM WKB.
+            Conversion is opt-in (D-0020), bounded before allocation, and cell-local:
+            malformed/provider-specific values become honest sentinels rather than
+            failing the query. AsBinaryZM preserves Z and M ordinates.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientVectorValueReader">
+            <summary>
+            Typed vector cell reader (D-0019): converts the provider's
+            <see cref="T:Microsoft.Data.SqlTypes.SqlVector`1"/> into the provider-neutral
+            <see cref="T:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorValue"/> — explicit little-endian IEEE 754
+            component bytes, deterministic across platforms (never
+            MemoryMarshal without an endianness contract). The default path converts
+            provider vectors to invariant JSON-array text. Anything that cannot meet
+            the negotiated typed contract becomes a
+            <see cref="T:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorUnavailableValue"/> sentinel — never a partial
+            vector, never a provider CLR type past the driver boundary.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientVectorValueReader.Read(Microsoft.Data.SqlClient.SqlDataReader,System.Int32,System.Int32)">
+            <summary>Reads one non-null vector cell under SequentialAccess.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlClientVectorValueReader.ReadText(Microsoft.Data.SqlClient.SqlDataReader,System.Int32)">
+            <summary>Reads the default, non-negotiated JSON-text representation.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader">
+            <summary>
+            Streaming readers for MAX-typed columns under SequentialAccess (QO-4):
+            values within the cell bound come back as ordinary CLR values (encoder
+            path unchanged); oversized values come back as
+            <see cref="T:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue"/> — a bounded prefix plus the FULL
+            value's byte count and sha256, both computed while streaming fixed-size
+            chunks. Peak memory per cell is prefix + one chunk, never the value.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.CellRead">
+            <summary>How one column's cells are read from the SqlDataReader.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.CellRead.Value">
+            <summary>Ordinary GetValue.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.CellRead.Text">
+            <summary>Streamed characters (QO-4 / D-0018).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.CellRead.Binary">
+            <summary>Streamed bytes (QO-4 / D-0018).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.CellRead.Vector">
+            <summary>Typed vector read (D-0019, negotiated queries only).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.CellRead.Spatial">
+            <summary>Typed geometry/geography WKB read (D-0020, negotiated only).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.ClassifyColumns(System.Collections.Generic.IReadOnlyList{Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo},System.Boolean,System.Boolean)">
+            <summary>
+            MAX-typed (or unbounded) columns stream; everything else keeps GetValue.
+            D-0018: native vector columns read as streamed TEXT (the JSON array
+            string, full float32 shortest-round-trip precision) unless the query
+            negotiated the typed binary encoding (D-0019, CellRead.Vector) —
+            GetValue would box a provider SqlVector the encoder cannot represent.
+            CLR UDT columns (db-qualified "*.sys.geometry|geography|hierarchyid")
+            read as streamed BINARY (the engine's CLR serialization bytes):
+            GetValue needs Microsoft.SqlServer.Types, absent on .NET, and would
+            fail the whole query with an unclassified FileNotFoundException.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.ApplyProviderUdtMetadata(Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.CellRead[],System.Collections.Generic.IReadOnlyList{System.Boolean})">
+            <summary>
+            Applies provider schema facts that cannot be inferred safely from a type
+            name. Any CLR UDT not already assigned a specialized negotiated reader is
+            transported through its binary serialization so the provider never loads
+            an arbitrary UDT assembly or leaks its CLR object across the driver port.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.IsClrUdt(System.String)">
+            <summary>
+            System CLR UDTs surface db-qualified three-part type names
+            ("master.sys.geometry"); bare names accepted defensively (legacy
+            precedent: DbColumnWrapper matches ".sys.hierarchyid" by suffix).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.SpatialKind(System.String)">
+            <summary>Exact system spatial kind from provider metadata; never value-sniffed.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.ReadText(Microsoft.Data.SqlClient.SqlDataReader,System.Int32,System.Int32,System.Threading.CancellationToken)">
+            <summary>Streams a character column: full string when within bound, else prefix + facts.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.ReadBinary(Microsoft.Data.SqlClient.SqlDataReader,System.Int32,System.Int32,System.Threading.CancellationToken)">
+            <summary>Streams a binary column: full bytes when within bound, else prefix + facts.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.RetainedUnitsForKnownLength(System.Int64,System.Int32)">
+            <summary>
+            Units retained when the provider's cheap length hint proves the
+            value exceeds the byte bound. Text units are UTF-16 characters;
+            retaining at most one character per prefix byte is sufficient for
+            a later UTF-8-boundary-safe cap.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlLargeValueReader.Utf8PrefixCharLength(System.String,System.Int32)">
+            <summary>Largest complete-code-point UTF-16 prefix within a UTF-8 byte budget.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlRowsPageBuilder">
+            <summary>
+            Byte-aware page accumulation (QO-3, SPEC §7.5 options.pageBytes): a page
+            completes when EITHER the row-count or the approximate-byte limit is
+            reached, whichever comes first. A single row larger than the byte limit
+            becomes its own one-row page — pages are never empty and a giant row is
+            never silently dropped (per-cell bounding is the encoder's maxCellBytes
+            job, SPEC §7.7). Byte accounting is a cheap wire-size approximation; the
+            exact encoded size is measured at serialization (sts2.query.stats).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlRowsPageBuilder.Add(System.Collections.Generic.IReadOnlyList{System.Object})">
+            <summary>
+            Adds one row; yields each page completed by the addition (at most two:
+            a byte-limit pre-close of the current page, then the row's own page
+            when the row alone reaches a limit).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlRowsPageBuilder.Flush">
+            <summary>The trailing partial page, or null when nothing is pending.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Drivers.SqlClient.SqlRowsPageBuilder.EstimateCellBytes(System.Object)">
+            <summary>
+            Cheap per-cell wire-size approximation — no allocation, no encoding
+            pass. Strings count their UTF-8 bytes plus JSON escaping; binary
+            counts base64 expansion. Typed vector cells and
+            driver-truncated values estimate their real encoded size (D-0019) —
+            the generic 24-byte fallback would under-count a 1,536-dimension
+            vector (~8.3 KB encoded) by ~340x and defeat the page byte bound.
+            </summary>
+        </member>
+    </members>
+</doc>

@@ -1,0 +1,1099 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Runtime</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.CaptureElision">
+            <summary>
+            Digest-capture elision (SPEC §8.2, §8.4): row cells and SQL text are replaced by
+            authoritative-digest wrappers BEFORE journaling and digest computation, so live
+            and replayed digests match exactly (I7 holds in digest mode). The original
+            fragments live in an in-memory side table and are substituted back at the wire
+            and effect-runner edges — like the secret side table, they never serialize.
+            <para>
+            Keying by content digest is safe because the coordinator pump is single-threaded:
+            each fragment is Wrapped (added) and then Substituted (removed) within one input's
+            processing, before the next input is Wrapped, so two equal fragments are never live
+            in the table at once. The coordinator clears the table on dispose to bound any
+            fragment that was journaled but whose output Core ultimately suppressed.
+            </para>
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.CaptureElision.ElideInput(System.String,System.String,System.String,System.String,System.Nullable{System.Text.Json.JsonElement},System.Collections.Concurrent.ConcurrentDictionary{System.String,System.Text.Json.JsonElement},System.Collections.Generic.ICollection{System.String})">
+            <summary>
+            Elides capture-sensitive fields of an input payload per the active capture modes
+            (read from Core state, so a runtime setCapture takes effect on the next envelope).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.CaptureElision.Substitute(System.Nullable{System.Text.Json.JsonElement},System.Collections.Concurrent.ConcurrentDictionary{System.String,System.Text.Json.JsonElement})">
+            <summary>Substitutes elided wrappers back to their original fragments (wire/effect edges).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.CaptureElision.SubstituteParameterObject(System.Nullable{System.Text.Json.JsonElement},System.Collections.Concurrent.ConcurrentDictionary{System.String,System.Text.Json.JsonElement})">
+            <summary>
+            Builds a small serializer-ready object graph while preserving captured large
+            fragments as their original <see cref="T:System.Text.Json.JsonElement"/> values. The RPC formatter
+            can then write the final params once, without a restored payload-sized buffer and
+            <see cref="T:System.Text.Json.JsonDocument"/> parse. Returns null when no wrapper was substituted.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator">
+            <summary>
+            The single coordinator pump (SPEC §9.1). For every input envelope, in order:
+            assign seq/ts/runId/configVersion, journal it (write-ahead), dispatch to the pure
+            Core reducer, journal every produced output, then emit RPC output and schedule
+            effects. The journal order is the truth.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.#ctor(Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter,Microsoft.SqlTools.Sts2.Runtime.Coordination.CoordinatorOptions,Microsoft.SqlTools.Sts2.Runtime.Coordination.ISts2EffectRunner,System.Action{Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage},System.Collections.Generic.IReadOnlyList{Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink})">
+            <summary>Creates the coordinator and starts its pump. Takes ownership of <paramref name="journal"/>.</summary>
+            <param name="journal">The write-ahead journal — the privileged first sink.</param>
+            <param name="options">Coordinator configuration.</param>
+            <param name="effectRunner">The async edge that executes journaled effects.</param>
+            <param name="emitRpc">Sends an outbound RPC message to the gateway.</param>
+            <param name="auxSinks">
+            Auxiliary envelope observers (metrics, live tail, test capture). They see every
+            envelope AFTER journaling, in seq order, best-effort: a faulty sink is counted
+            and skipped, never stalling the pump or breaking write-ahead (SPEC §12).
+            </param>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.Completion">
+            <summary>Completes when the pump drains after the inbox is completed.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.CurrentState">
+            <summary>The current Core state (already redacted by construction).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.LatestSeq">
+            <summary>Latest journaled sequence number.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.QueueDepth">
+            <summary>Current pending depth of the bounded input queue (SPEC §12.1).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.SinkFaultCount">
+            <summary>Auxiliary-sink faults swallowed (a misbehaving observer, SPEC §12.1).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.EmitFaultCount">
+            <summary>Outbound emissions dropped by a transport fault (SPEC §12.1 dropped diagnostics).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.EffectFaultCount">
+            <summary>Effect dispatches that faulted before reaching the runner.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.Metrics">
+            <summary>The metrics tallies over this session's envelope stream (SPEC §12.3).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.ConfigVersion">
+            <summary>Current config snapshot version stamped on envelopes (SPEC §8.4), owned by Core state.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.FatalReason">
+            <summary>Non-null once the pump has faulted fatally; the redacted reason (SPEC §12.1).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.PostRpcRequestAsync(System.String,System.String,System.Nullable{System.Text.Json.JsonElement},System.String)">
+            <summary>Posts an inbound JSON-RPC request.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.PostRpcNotificationAsync(System.String,System.Nullable{System.Text.Json.JsonElement},System.String)">
+            <summary>Posts an inbound JSON-RPC notification.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.PostControlAsync(System.String,System.Nullable{System.Text.Json.JsonElement})">
+            <summary>Posts a root control signal (for example <c>session.start</c> or <c>lifecycle.shutdown</c>).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.PostControlBarrierAsync(System.String,System.Nullable{System.Text.Json.JsonElement})">
+            <summary>
+            Posts a control signal and returns a task that completes only after the PUMP has
+            journaled it, drained its outputs, and flushed (a real write-ahead barrier, R002).
+            Enqueuing alone does not prove the tail is durable — the multiplexer's bounded
+            shutdown/exit wait depends on this actually meaning "committed to disk".
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.PostEffectResponseAsync(System.String,System.String,System.Nullable{System.Text.Json.JsonElement},System.Int64)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.FlushJournalAsync">
+            <summary>Flushes the journal to disk (lifecycle flush, SPEC §6.2).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.DisposeAsync">
+            <summary>Stops accepting input, drains the pump, and closes the journal.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.MaybeSampleMetricsAsync(System.Int64)">
+            <summary>
+            Journals a <c>metric</c> snapshot envelope on the configured input cadence
+            (SPEC §12.3). The envelope is journaled-only (never dispatched to Core and
+            skipped on replay), so it carries the metric history into the trace and exports
+            without affecting replay determinism.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.JournalQueryPipelineStatsAsync(System.String,System.String,System.Int64,Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.QueryCoordinatorPipelineStats)">
+            <summary>
+            Journals one replay-ignored, privacy-safe runtime metric after a query's terminal
+            event. This prices the coordinator stages that occur after the driver page stats:
+            queue wait, capture elision, envelope digests, journal appends, Core routing, and
+            wire-edge restoration. Values are aggregate counts/bytes/timings only.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.JournalAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <summary>
+            Journals an envelope (write-ahead primary) then fans it out to auxiliary
+            observers. The journal append is awaited before any observer runs and before
+            the caller dispatches the envelope, preserving the write-ahead rule (§8.3).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.OverlayRuntimeHealth(System.Text.Json.JsonElement)">
+            <summary>
+            Merges the live Runtime health facts (SPEC §12.1) onto the pure-Core health
+            result: queue depth, driver-handle leases, dropped-diagnostic counts, fatal
+            status, config version, and the recent error histogram. None of this is in the
+            journaled result, so replay stays deterministic.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.OverlayRuntimeState(System.Text.Json.JsonElement)">
+            <summary>
+            Attaches a <c>runtime</c> section to the live state response (SPEC §12.2): the
+            driver-handle summaries and config version replay cannot know. The journaled
+            state result stays the pure Core dump, so replay state matches it exactly.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.Coordinator.BuildMetricSnapshot">
+            <summary>Builds the <c>metric</c> envelope payload from the live tallies (SPEC §12.3).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoordinatorOptions">
+            <summary>Coordinator configuration.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoordinatorOptions.RunId">
+            <summary>The run id stamped on every envelope.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoordinatorOptions.TimeProvider">
+            <summary>Clock for envelope timestamps; replay uses recorded values instead.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoordinatorOptions.QueueCapacity">
+            <summary>Bounded input queue capacity.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoordinatorOptions.MetricSampleEvery">
+            <summary>
+            Journal a <c>metric</c> snapshot envelope every N processed inputs (SPEC §12.3).
+            0 (default) disables metric journaling — the live metrics channel and health
+            still report counts. The cadence is counted in inputs, so it is deterministic
+            per run; metric envelopes are journaled-only (never dispatched, replay-skipped).
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage">
+            <summary>An outbound JSON-RPC message decided by Core, already journaled.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage.Kind">
+            <summary>Envelope kind: <c>rpc.out.result</c>, <c>rpc.out.error</c>, or <c>rpc.out.notify</c>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage.Corr">
+            <summary>JSON-RPC id for results/errors; null for notifications.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage.Type">
+            <summary>The request method answered, or the notification method.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage.Body">
+            <summary>Result body, error body (code/message/data), or notification params.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage.ParameterObject">
+            <summary>
+            Optional runtime-composed notification params. When present, the gateway
+            serializes this object directly instead of first materializing another large
+            <see cref="T:System.Text.Json.JsonDocument"/>. <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.OutboundRpcMessage.Body"/> remains the journaled/replayable
+            Core shape; this value exists only at the wire edge and is never journaled.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem">
+            <summary>A journaled effect request handed to the effect runner.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem.CauseSeq">
+            <summary>Seq of the journaled <c>effect.req</c> envelope (the cause of the response).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem.EffectId">
+            <summary>Deterministic effect id from Core.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem.EffectName">
+            <summary>Effect name (for example <c>toy.delay</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem.Args">
+            <summary>Effect arguments (sanitized; secrets resolve through the side table only).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.ICoordinatorInbox">
+            <summary>Re-entry point for effect results: everything comes back as an envelope (SPEC §9.3.7).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.ICoordinatorInbox.PostEffectResponseAsync(System.String,System.String,System.Nullable{System.Text.Json.JsonElement},System.Int64)">
+            <summary>Posts an <c>effect.res</c> envelope for a completed effect observation.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.ISts2EffectRunner">
+            <summary>The async edge that executes journaled effect requests (SPEC §9.4).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.ISts2EffectRunner.Run(Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem,Microsoft.SqlTools.Sts2.Runtime.Coordination.ICoordinatorInbox)">
+            <summary>Runs one effect; implementations post observations back through <paramref name="inbox"/>.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.IEffectRunnerDiagnostics">
+            <summary>
+            Optional runtime-handle counters an effect runner can expose for the health snapshot
+            (SPEC §12.1). These are Runtime facts Core cannot see across the pure boundary, so
+            they are merged into the health response at the coordinator edge.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.IEffectRunnerDiagnostics.OpenLeases">
+            <summary>Live driver-session leases currently held (I8).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.IEffectRunnerDiagnostics.OpensInFlight">
+            <summary>Open attempts whose driver call has not yet resolved.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Coordination.IEffectRunnerDiagnostics.ActiveQueryPumps">
+            <summary>Query pumps still streaming.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoreOutputEncoder">
+            <summary>
+            Maps a <see cref="T:Microsoft.SqlTools.Sts2.Core.CoreOutput"/> to its envelope fields. Shared by the live
+            coordinator and the replayer so both produce byte-identical canonical payloads —
+            replay verification (I7) compares digests of exactly this encoding.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoreOutputEncoder.EncodedOutput">
+            <summary>The envelope fields for one Core output, given the input envelope's type.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoreOutputEncoder.EncodedOutput.#ctor(System.String,System.String,System.String,System.Nullable{System.Text.Json.JsonElement})">
+            <summary>The envelope fields for one Core output, given the input envelope's type.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoreOutputEncoder.Encode(Microsoft.SqlTools.Sts2.Core.CoreOutput,System.String)">
+            <summary>Encodes one output deterministically.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.CoreOutputEncoder.EncodeErrorBody(Microsoft.SqlTools.Sts2.Core.RpcErrorOutput)">
+            <summary>The JSON-RPC error body (SPEC §7.6 shape).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Coordination.DurabilityPolicy">
+            <summary>
+            The single place that decides which envelopes force a journal flush (SPEC §6.2/§8.3,
+            R020). A "checkpoint" envelope is durable on disk before the pump proceeds, so an
+            abrupt process termination cannot lose it. The decision depends on both kind AND type
+            because some notifications are terminal (e.g. <c>v2/query.complete</c>) while most are not.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Coordination.DurabilityPolicy.IsCheckpoint(System.String,System.String)">
+            <summary>True when an envelope of this kind/type must be flushed before dispatch.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner">
+            <summary>
+            The driver-facing effect runner (SPEC §9.4): owns live sessions and per-open
+            cancellation, resolves SecretRef tokens at the very edge, classifies failures to
+            stable codes, and removes secrets from the side table the moment an open attempt
+            completes (SPEC §8.5 lifecycle). Every observation re-enters the coordinator as
+            an <c>effect.res</c> envelope.
+            </summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.FrameGuardBytes">
+            <summary>
+            Last-line frame guard (D-0019): the pinned transport frame bound minus
+            1 MiB of slack for the event/envelope wrapper around the rows JSON.
+            Page construction (pageBytes + accurate cell estimates) should keep
+            pages far below this; the guard turns the pathological case (one row
+            of many maximum-size cells) into a typed failure instead of an
+            oversized frame.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.QueryPump">
+            <summary>Live pump state for one streaming query.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.QueryPump.Credits">
+            <summary>Backpressure credits (SPEC §7.8): one rows page may post per credit.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.QueryPump.PumpTask">
+            <summary>The streaming task; awaited on dispose so the reader fully unwinds (R009).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.QueryPump.Suppressed">
+            <summary>True after dispose: no further events may post (I3).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.#ctor(System.Collections.Generic.IReadOnlyDictionary{System.String,Microsoft.SqlTools.Sts2.Abstractions.IDbDriver},Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable,Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest,System.TimeProvider)">
+            <summary>Creates a runner over the registered drivers.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.OpenSessionCount">
+            <summary>Live driver-session lease count (I8).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.OpensInFlightCount">
+            <summary>
+            Opens whose driver call has not yet resolved. A run must let these settle before
+            teardown, or an open that completes post-dispose stores a session Core never
+            closes (an I8 false-positive — the session is orphaned, not leaked by the machine).
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.ActiveQueryPumpCount">
+            <summary>Query pumps still streaming.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.Microsoft#SqlTools#Sts2#Runtime#Coordination#IEffectRunnerDiagnostics#OpenLeases">
+            <inheritdoc/>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.Microsoft#SqlTools#Sts2#Runtime#Coordination#IEffectRunnerDiagnostics#OpensInFlight">
+            <inheritdoc/>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.Microsoft#SqlTools#Sts2#Runtime#Coordination#IEffectRunnerDiagnostics#ActiveQueryPumps">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.DisposeLeakedSessionsAsync">
+            <summary>
+            Cancels any running query pumps and in-flight opens, disposes any sessions
+            still held, and returns how many sessions there were. Called at run end:
+            cancelling the pumps releases their credit-semaphore waits so no background
+            task is orphaned (a leak found by the 200-seed simulator). A non-zero return
+            is an I8 lease violation for scenarios that closed all their connections.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.DisposeAsync">
+            <summary>
+            Owns and releases all runner resources (R013): cancels pumps/opens and disposes
+            every live session, semaphore, and cancellation source. The session disposes the
+            runner after the coordinator pump has drained, so no new effects arrive during disposal.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.Run(Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem,Microsoft.SqlTools.Sts2.Runtime.Coordination.ICoordinatorInbox)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.StartQueryPump(Microsoft.SqlTools.Sts2.Runtime.Coordination.EffectWorkItem,Microsoft.SqlTools.Sts2.Runtime.Coordination.ICoordinatorInbox)">
+            <summary>
+            Synchronously creates and registers the query pump (on the pump thread) so racing
+            advance/cancel/dispose effects find it, then kicks the async streaming task.
+            </summary>
+        </member>
+        <!-- Badly formed XML comment ignored for member "M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.PackNullBitmap(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{System.Object}})" -->
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.SerializeTypeHints(System.Collections.Generic.IReadOnlyList{Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo},System.Boolean,System.Boolean)">
+            <summary>
+            engineType → compact type hint (QO-5), the same taxonomy the client
+            binding used to compute per page (typeHintFor in sts2Backend.ts) —
+            computed ONCE per result set here. Keep the two mappings identical.
+            D-0019: vector columns hint "vector:f32le:v1" only for queries that
+            negotiated the typed encoding (the client's mapping changes in
+            lockstep behind the same negotiation); otherwise they stay "string"
+            (JSON text cells). Hints route fast paths but are never trusted
+            without structural validation — the cell tag is self-describing.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.CellJsonEstimate">
+            <summary>
+            Utf8JsonWriter reserves one contiguous worst-case span before it
+            escapes a string. The final-byte estimate alone can therefore fit
+            while ArrayBufferWriter still replaces its array. Price only the
+            largest per-cell reservation slack; later cells remain part of the
+            ordinary final-byte estimate and do not multiply this allowance.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.CellJsonEstimate.#ctor(System.Int64,System.Int64)">
+            <summary>
+            Utf8JsonWriter reserves one contiguous worst-case span before it
+            escapes a string. The final-byte estimate alone can therefore fit
+            while ArrayBufferWriter still replaces its array. Price only the
+            largest per-cell reservation slack; later cells remain part of the
+            ordinary final-byte estimate and do not multiply this allowance.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.EstimateJsonStringBytes(System.String,System.Int32)">
+            <summary>
+            Allocation-free upper bound for one JSON string under the same
+            default encoder used by <see cref="T:System.Text.Json.Utf8JsonWriter"/>. Blocked BMP
+            scalars need at most one \uXXXX escape; blocked astral scalars need
+            the two escaped UTF-16 code units.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.ArgsInt(System.Text.Json.JsonElement,System.String,System.Int32)">
+            <summary>Positive-int effect arg with fallback (absent/invalid/non-positive = default).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.FormatMs(System.Double)">
+            <summary>Invariant, fixed-precision ms for JSON payloads (2 decimals).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.DriverEffectRunner.ResolveAuthSecret(System.Text.Json.JsonElement,System.String,System.Collections.Generic.List{System.String})">
+            <summary>
+            Resolves only the credential field allowed by <paramref name="kind"/>. The
+            canonical access-token field is <c>token</c>; <c>accessToken</c> remains a
+            compatibility alias. All side-table references are collected before validation
+            so malformed mixed payloads are scrubbed on the same lifecycle as valid opens.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder">
+            <summary>
+            Encodes a driver's CLR cell value to its wire form (SPEC §7.7): JSON natives where
+            lossless and unambiguous, typed wrappers (<c>{"$t":...,"v":...}</c>) for lossy or
+            ambiguous values. Invariant strings throughout (SPEC §2.11). Server-free and
+            unit-tested so the type matrix is validated without a live engine.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.Encode(System.Object,System.Int32)">
+            <summary>
+            Encodes one cell, truncating oversized string/binary values at the effective
+            bound <paramref name="maxCellBytes"/> (SPEC §7.7 maxCellBytes, R024/STS2-3) so a
+            single pathological cell cannot blow the memory/frame bound. Truncation is never
+            silent and is deterministic (UTF-8 boundary-safe), so replay reproduces the same
+            digest. A truncated cell becomes
+            <c>{"$t":"truncated","of":"string|binary","bytes":N,"digest":"sha256:...","v":&lt;prefix&gt;}</c>
+            where <c>bytes</c>/<c>digest</c> describe the FULL value and the retained prefix
+            is additionally capped by <c>sts2.results.truncatedPrefixBytes</c>.
+            A non-positive bound disables truncation.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.Write(System.Text.Json.Utf8JsonWriter,System.Object,System.Int32)">
+            <summary>
+            Writes one cell directly to a UTF-8 stream. The query page hot path uses this
+            form so it does not construct a second JsonNode graph before serialization.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.WriteDriverTruncated(System.Text.Json.Utf8JsonWriter,Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue,System.Int32)">
+            <summary>SPEC §7.7 wrapper from driver-streamed truncation facts (QO-4).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.Utf8PrefixCharLength(System.String,System.Int32)">
+            <summary>Largest complete-code-point UTF-16 prefix within a UTF-8 byte budget.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.Utf8PrefixCharLength(System.String,System.Int32,System.Int32)">
+            <summary>Byte-count-aware overload for callers already pricing the same value.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.Encode(System.Object)">
+            <summary>Encodes one cell. Null maps to JSON null.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.WriteVectorUnavailable(System.Text.Json.Utf8JsonWriter,Microsoft.SqlTools.Sts2.Abstractions.DriverVectorUnavailableValue)">
+            <summary>Honest vector sentinel (D-0019): stable reason, facts only when determinable.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.WriteTruncated(System.Text.Json.Utf8JsonWriter,System.String,System.Int64,System.String,System.ReadOnlySpan{System.Char})">
+            <summary>
+            The truncation-honesty wrapper (SPEC §7.7): <c>bytes</c> and <c>digest</c> describe
+            the full value so the client can detect truncation and identify the original.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.PrefixLength(System.Int32)">
+            <summary>Retained prefix bytes: the effective bound capped by <c>sts2.results.truncatedPrefixBytes</c>.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.WriteTruncatedString(System.Text.Json.Utf8JsonWriter,System.String,System.Int32)">
+            <summary>Wraps an oversized string; the prefix never splits a UTF-8 code point.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Effects.WireValueEncoder.WriteTruncatedBinary(System.Text.Json.Utf8JsonWriter,System.Byte[],System.Int32)">
+            <summary>Wraps an oversized binary value; the prefix bound applies to the raw bytes (pre-base64).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeJsonCodec">
+            <summary>
+            Deterministic single-line JSON codec for envelopes. Field order matches the SPEC
+            §8.1 example; nullable fields are written explicitly as <c>null</c> so journal
+            lines have a stable shape.
+            </summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeJsonCodec.SchemaId">
+            <summary>The only envelope schema this codec accepts.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeJsonCodec.SerializeLine(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope)">
+            <summary>Serializes one envelope to a single JSON line (no trailing newline).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeJsonCodec.DeserializeLine(System.String)">
+            <summary>Parses one journal line back into an envelope.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds">
+            <summary>The closed set of envelope kinds (SPEC §8.1). Extending it is a SPEC-CHANGE.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.RpcInRequest">
+            <summary>An inbound JSON-RPC request.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.RpcInNotify">
+            <summary>An inbound JSON-RPC notification.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.RpcOutResult">
+            <summary>An outbound JSON-RPC result.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.RpcOutError">
+            <summary>An outbound JSON-RPC error.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.RpcOutNotify">
+            <summary>An outbound JSON-RPC notification.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.Command">
+            <summary>An internal command.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.Event">
+            <summary>An internal event.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.EffectRequest">
+            <summary>A request for the effect runner.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.EffectResponse">
+            <summary>A result observed by the effect runner.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.TimerDue">
+            <summary>A timer firing.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.ConfigChanged">
+            <summary>A configuration change; increments configVersion.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.StateSnapshot">
+            <summary>A redacted state snapshot.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.Metric">
+            <summary>A metric sample.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.Diagnostic">
+            <summary>A diagnostic.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.Control">
+            <summary>A lifecycle/control signal (for example lifecycle.shutdown).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.All">
+            <summary>All valid kinds.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds.IsValid(System.String)">
+            <summary>Returns true when <paramref name="kind"/> is a member of the closed set.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope">
+            <summary>
+            The universal communication unit (SPEC §8.1). Every RPC frame, command, event,
+            effect, timer, config change, metric, and diagnostic becomes one of these, and it
+            is journaled before it is dispatched.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Schema">
+            <summary>Envelope schema identifier; only <c>sts2.envelope/1</c> exists.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.RunId">
+            <summary>Stable id of the process run that produced this envelope.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Seq">
+            <summary>Gapless monotonic sequence number assigned by the coordinator (I5).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Ts">
+            <summary>UTC timestamp from the injected time provider; replay uses recorded values.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Kind">
+            <summary>One of <see cref="T:Microsoft.SqlTools.Sts2.Runtime.Envelopes.EnvelopeKinds"/>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.SessionId">
+            <summary>Logical connection/session id when applicable.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Corr">
+            <summary>JSON-RPC id, effect id, or generated correlation id.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Cause">
+            <summary>Seq of the envelope that caused this one; null only for external inbound and root control events.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Type">
+            <summary>RPC method, command name, event name, effect name, metric name, or diagnostic name.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.ConfigVersion">
+            <summary>Config snapshot version current when the envelope was created.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Digest">
+            <summary>SHA-256 of the canonical payload; present even when the payload is elided.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Payload">
+            <summary>Inline payload when the capture mode permits it.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.PayloadMeta">
+            <summary>Redaction/elision metadata when the payload is omitted or partially opaque.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest">
+            <summary>Inputs for an export bundle.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest.RunId">
+            <summary>Run id (names the bundle and matches the journal).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest.JournalDirectory">
+            <summary>Journal directory to bundle.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest.OutputDirectory">
+            <summary>Directory the bundle zip is written to.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest.GeneratedDocs">
+            <summary>Generated review docs to include (file name -> absolute path); optional.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest.IncludeSqlText">
+            <summary>Whether the caller asked for SQL text (only honored if capture already has it).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleResult">
+            <summary>Outcome of an export.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleResult.BundlePath">
+            <summary>Absolute path of the written zip.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleResult.Bytes">
+            <summary>Bundle size in bytes.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleWriter">
+            <summary>
+            Writes a shareable export bundle (SPEC §8.6): a real zip with a manifest,
+            privacy report, the journal segments, and generated docs. Export defaults to safe
+            mode — the journal is copied verbatim (secrets are already tokenized and, in
+            product capture, SQL/rows are already digests), and the privacy report records the
+            canary scan result over everything in the bundle.
+            </summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleWriter.CanaryLiterals">
+            <summary>The canary literals scanned for (mirrors Testing.SecretCanaries; duplicated to avoid a test dependency).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleWriter.Write(Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleRequest,System.TimeProvider)">
+            <summary>Builds the bundle and returns its path and size.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Export.ExportBundleWriter.Check(System.String)">
+            <summary>Validates a bundle (SPEC §13.1 export-check): hashes, privacy, replayability.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.CanonicalJson">
+            <summary>
+            Canonical JSON for envelope digests (SPEC §8.2): UTF-8, object keys sorted by
+            ordinal comparison at every depth, no insignificant whitespace, one escaping
+            form for strings, number tokens preserved verbatim (wire-faithful, D-0007).
+            FROZEN: changing canonicalization invalidates every existing journal digest;
+            that is a SPEC-CHANGE, never a code cleanup.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.CanonicalJson.Canonicalize(System.Text.Json.JsonElement)">
+            <summary>Returns the canonical UTF-8 bytes of <paramref name="element"/>.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.CanonicalJson.DigestOf(System.Text.Json.JsonElement)">
+            <summary>Returns <c>sha256:&lt;lowercase hex&gt;</c> of the canonical form.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.CanonicalJson.DigestAndMeasure(System.Text.Json.JsonElement)">
+            <summary>
+            Canonicalizes directly into an incremental SHA-256 sink. Envelope/capture hot
+            paths need the digest and byte count, not an owned duplicate of the JSON bytes.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.CanonicalJson.DigestAndMeasureWriterOutput(System.Text.Json.JsonElement)">
+            <summary>
+            Digests a value produced by the default <see cref="T:System.Text.Json.Utf8JsonWriter"/>.
+            Its string tokens already use the frozen canonical escaping, so copy
+            them directly instead of decoding a payload-sized UTF-16 string and
+            escaping it back to the identical UTF-8 bytes. This must never be
+            used for client/input JSON, whose spelling is not trusted canonical.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.CanonicalJson.DigestOfCanonicalBytes(System.ReadOnlySpan{System.Byte})">
+            <summary>Digests bytes that are already canonical.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.CanonicalJson.HashBufferWriter">
+            <summary>
+            Reuses one pooled scratch buffer and hashes every committed writer segment.
+            No canonical payload-sized byte array survives the call.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalRunInfo">
+            <summary>Static facts about the run that produced a journal (SPEC §8.3).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalRunInfo.ServiceVersion">
+            <summary>Service assembly version.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalRunInfo.GitCommit">
+            <summary>Git commit the binary was built from, when known.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalRunInfo.CommandLine">
+            <summary>Command-line flags with secrets removed.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalRunInfo.EffectiveConfiguration">
+            <summary>
+            Effective, privacy-safe configuration values that influenced this run.
+            Values must not contain credentials or other secrets.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalRunInfo.DriverPackageVersions">
+            <summary>Resolved package or assembly versions for the drivers used by this run.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalSegment">
+            <summary>One closed or active journal segment.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalSegment.FileName">
+            <summary>Segment file name relative to the journal directory.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalSegment.Bytes">
+            <summary>Exact byte count of the segment file.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalSegment.Sha256">
+            <summary><c>sha256:&lt;hex&gt;</c> of the segment bytes.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalSegment.PreviousSegmentSha256">
+            <summary>The previous segment's hash, chaining segments; null for the first.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest">
+            <summary>The journal manifest (<c>journal-&lt;runId&gt;.manifest.json</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.Schema">
+            <summary>Manifest schema identifier.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.RunId">
+            <summary>The run that produced this journal.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.ServiceVersion">
+            <summary>Service assembly version.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.GitCommit">
+            <summary>Git commit when known.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.ProcessId">
+            <summary>Process id of the producing run.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.Os">
+            <summary>Operating system description.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.RuntimeVersion">
+            <summary>Runtime framework description.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.CommandLine">
+            <summary>Command-line flags with secrets removed.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.EffectiveConfiguration">
+            <summary>
+            Effective, privacy-safe configuration values that influenced this run.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.DriverPackageVersions">
+            <summary>Resolved package or assembly versions for the drivers used by this run.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.Segments">
+            <summary>Segments in write order with their hash chain.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalManifest.WrittenAt">
+            <summary>UTC timestamp the manifest was last written.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalOptions">
+            <summary>Journal configuration; defaults are the SPEC §11.2 pinned values.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalOptions.Directory">
+            <summary>Directory holding segments and the manifest (<c>&lt;log-dir&gt;/sts2/</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalOptions.SegmentBytes">
+            <summary>Segment rotation threshold (<c>sts2.journal.segmentBytes</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalOptions.FlushIntervalMs">
+            <summary>Bounded flush interval for high-volume streams (<c>sts2.journal.flushIntervalMs</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalOptions.TimeProvider">
+            <summary>Clock for the deferred-flush bound and manifest timestamps.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalReader">
+            <summary>Reads journals back as ordered envelope streams. Tooling only; product code never rewrites journals.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalReader.ReadManifest(System.String)">
+            <summary>Parses a manifest file.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalReader.RunIdOf(System.String)">
+            <summary>Extracts the runId from a <c>journal-{runId}-{NNNN}.jsonl</c> segment file name, or null.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalReader.ReadAll(System.String)">
+            <summary>
+            Reads every envelope from a journal directory (or a manifest path) in segment
+            order, including the active segment of a still-running journal. Run isolation
+            (R007): the directory must contain exactly ONE run — mixing runs (which would
+            fabricate false gaps/divergence or leak data across bundles) is a loud error,
+            not a silent concatenation. Use one directory per run (see Bootstrap).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalReader.ReadRun(System.String,System.String)">
+            <summary>Reads only the segments of <paramref name="runId"/> in a possibly-shared directory.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter">
+            <summary>
+            Append-only write-ahead JSONL journal (SPEC §8.3). The coordinator appends an
+            envelope BEFORE dispatching it; the journal order is the truth. Single-threaded
+            by contract: only the coordinator pump writes. It is the privileged, first
+            <see cref="T:Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink"/>: every other observer sees what the journal recorded.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.#ctor(System.String,Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalOptions,Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalRunInfo)">
+            <summary>Creates the journal directory, the first segment, and the manifest.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.ManifestPath">
+            <summary>Path of the manifest file.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.LatestSeq">
+            <summary>Latest appended sequence number; 0 before the first append.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.AppendAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <summary>
+            Appends one envelope. Call BEFORE dispatching it (write-ahead rule). Set
+            <paramref name="flush"/> for terminal responses, query completion, fatal
+            diagnostics, and lifecycle signals; otherwise flushing is bounded by
+            <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalOptions.FlushIntervalMs"/>.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.Microsoft#SqlTools#Sts2#Runtime#Observability#IEnvelopeSink#OnEnvelopeAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <summary>
+            <see cref="T:Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink"/> entry point: identical to <see cref="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.AppendAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)"/>.
+            The coordinator awaits this as the write-ahead primary before Core dispatch.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.FlushAsync">
+            <summary>Flushes the active segment to disk.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Journaling.JournalWriter.DisposeAsync">
+            <summary>Closes the active segment, finalizes hashes, and writes the manifest.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Observability.BroadcastEnvelopeSink">
+            <summary>
+            In-process live tail (SPEC §12): pushes every observed envelope to each active
+            subscriber's bounded buffer. This is the diagnostic viewer's primary feed and the
+            metrics emitter's hook. A subscriber that falls behind never stalls the pump — its
+            buffer drops the OLDEST envelope to admit the newest (a live tail wants freshness),
+            and the eviction is counted per subscriber so the consumer can detect the gap and
+            re-sync from the journal. Writes never block (write-ahead and pump liveness hold).
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.BroadcastEnvelopeSink.#ctor(System.Int32)">
+            <summary>Creates the broadcast sink. <paramref name="subscriberCapacity"/> bounds each subscriber's buffer.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.BroadcastEnvelopeSink.SubscriberCount">
+            <summary>Number of active subscribers.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.BroadcastEnvelopeSink.TotalDropped">
+            <summary>Total envelopes dropped across all subscribers (slow-consumer pressure).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.BroadcastEnvelopeSink.Subscribe">
+            <summary>
+            Registers a live subscriber. Read <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription.Reader"/> to
+            consume envelopes; dispose the subscription to unregister.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.BroadcastEnvelopeSink.OnEnvelopeAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Observability.CompositeEnvelopeSink">
+            <summary>
+            Fans one envelope out to an ordered list of auxiliary sinks with fault isolation.
+            Sinks are invoked in registration order, in strict seq order, after the envelope
+            has been journaled. A sink that throws is counted (see <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Observability.CompositeEnvelopeSink.FaultCount"/>) and
+            skipped — it never reorders the stream, stalls the pump, or breaks write-ahead.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.CompositeEnvelopeSink.#ctor(System.Collections.Generic.IReadOnlyList{Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink},System.Action{Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink,System.Exception})">
+            <summary>Creates a composite over <paramref name="sinks"/> (registration order is observation order).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.CompositeEnvelopeSink.Count">
+            <summary>Number of registered sinks.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.CompositeEnvelopeSink.FaultCount">
+            <summary>Total auxiliary-sink faults swallowed since construction.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.CompositeEnvelopeSink.OnEnvelopeAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription">
+            <summary>
+            One live consumer of the broadcast envelope stream. Read <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription.Reader"/> to pull
+            envelopes in seq order; <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription.Dropped"/> reports how many were evicted because
+            this consumer fell behind. Dispose to unregister and complete the reader.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription.Reader">
+            <summary>The envelope feed, delivered in journal (seq) order.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription.Dropped">
+            <summary>Envelopes evicted because this consumer did not keep up.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription.TryPush(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope)">
+            <summary>Pushes one envelope, evicting the oldest if the buffer is full. Never blocks.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.EnvelopeSubscription.Dispose">
+            <inheritdoc/>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink">
+            <summary>
+            The universal observation hook (SPEC §12). Every envelope the coordinator journals
+            is also handed, in strict <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope.Seq"/> order, to each registered
+            sink. This is the one seam new observers attach to — the journal, metrics, the live
+            diagnostic tail, and test capture are all sinks over the same stream.
+            <para>
+            The journal is the privileged write-ahead sink: it is appended and awaited BEFORE
+            Core dispatches the envelope (§8.3). Auxiliary sinks observe AFTER journaling and
+            are best-effort — they MUST NOT block (complete synchronously or near-synchronously)
+            and their failures are isolated by the coordinator so a slow or faulty observer can
+            never stall the pump or violate write-ahead.
+            </para>
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink.OnEnvelopeAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <summary>
+            Observes one journaled envelope. <paramref name="flush"/> mirrors the journal's
+            flush decision (terminal responses, completion, fatal diagnostics, lifecycle).
+            Implementations must not throw; the coordinator still guards the call.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Observability.MailboxEnvelopeSink">
+            <summary>
+            Decouples a (possibly slow or untrusted) <see cref="T:Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink"/> from the
+            coordinator pump (SPEC §12, R003). The pump's publish is a non-blocking
+            <c>TryWrite</c> into a bounded mailbox; a background worker drains the mailbox and
+            invokes the inner sink. A sink that blocks, hangs, or throws can therefore never
+            stall the pump or break write-ahead — it only falls behind and drops the oldest
+            envelopes (counted). This is the wrapper the session puts around third-party sinks;
+            the built-in metrics and live-tail sinks are already non-blocking and run inline.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.MailboxEnvelopeSink.#ctor(Microsoft.SqlTools.Sts2.Runtime.Observability.IEnvelopeSink,System.Int32)">
+            <summary>Wraps <paramref name="inner"/> behind a bounded mailbox of <paramref name="capacity"/>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.MailboxEnvelopeSink.Dropped">
+            <summary>Envelopes dropped because the inner sink fell behind.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.MailboxEnvelopeSink.FaultCount">
+            <summary>Inner-sink invocations that threw (swallowed, never reach the pump).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.MailboxEnvelopeSink.OnEnvelopeAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.MailboxEnvelopeSink.DisposeAsync">
+            <inheritdoc/>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Observability.MetricsEnvelopeSink">
+            <summary>
+            The metrics channel (SPEC §12.3): tallies the envelope stream by kind and counts
+            outbound errors by code, feeding both the process-wide <see cref="T:Microsoft.SqlTools.Sts2.Runtime.Observability.Sts2EventSource"/>
+            and the in-memory snapshot that health and <c>metric</c> envelopes report. Counting
+            is lock-free and never blocks the pump.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.MetricsEnvelopeSink.Total">
+            <summary>Total envelopes observed.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Observability.MetricsEnvelopeSink.Errors">
+            <summary>Total outbound rpc.out.error envelopes observed.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.MetricsEnvelopeSink.OnEnvelopeAsync(Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope,System.Boolean)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.MetricsEnvelopeSink.EnvelopesByKind">
+            <summary>An immutable snapshot of the per-kind envelope counts (deterministic order).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.MetricsEnvelopeSink.ErrorsByCode">
+            <summary>An immutable snapshot of the outbound error-code histogram (deterministic order).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Observability.Sts2EventSource">
+            <summary>
+            The out-of-process metrics surface (SPEC §12.3). A process-wide
+            <see cref="T:System.Diagnostics.Tracing.EventSource"/> exposing polling counters over the aggregate envelope
+            stream, so <c>dotnet-counters monitor Microsoft-SqlTools-Sts2</c> (or any
+            <see cref="T:System.Diagnostics.Tracing.EventListener"/>) sees live rates without attaching to the journal.
+            Counters are fed by every <see cref="T:Microsoft.SqlTools.Sts2.Runtime.Observability.MetricsEnvelopeSink"/>; the per-session sink
+            keeps the readable, replay-friendly tallies that health and <c>metric</c> envelopes
+            report. BCL-only: <see cref="T:System.Diagnostics.Tracing.PollingCounter"/> ships in the shared runtime.
+            </summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Observability.Sts2EventSource.Log">
+            <summary>The process-wide instance.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.Sts2EventSource.EnvelopeObserved">
+            <summary>Records one observed envelope.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.Sts2EventSource.ErrorObserved">
+            <summary>Records one outbound rpc.out.error.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.Sts2EventSource.SinkFaultObserved">
+            <summary>Records one auxiliary-sink fault.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Observability.Sts2EventSource.OnEventCommand(System.Diagnostics.Tracing.EventCommandEventArgs)">
+            <inheritdoc/>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretRedactor">
+            <summary>
+            Tokenizes credential material in RPC payloads BEFORE envelopes are created
+            (SPEC §8.5): the journal, Core, and every downstream consumer only ever see
+            SecretRef tokens. Connection-string password scanning is added with the driver
+            adapters (M2+); at M1 redaction is key-based.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretRedactor.Redact(System.Text.Json.Nodes.JsonNode,Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable,System.Collections.Generic.ICollection{System.String})">
+            <summary>
+            Returns a copy of <paramref name="payload"/> with secret values replaced by
+            side-table tokens (valid strings) or an opaque invalid marker (every other JSON
+            type). Under any object named <c>auth</c>, every field except <c>kind</c> and
+            <c>user</c> is a secret. When <paramref name="createdTokens"/>
+            is supplied, every token minted for this payload is added to it so the caller can
+            release them if the request is rejected before a driver consumes them (R004).
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable">
+            <summary>
+            In-memory store of real secret material keyed by SecretRef token (SPEC §8.5).
+            Owned by Runtime; values are passed only to the effect runner. This table is
+            never serialized, logged, exported, or exposed by diagnostics — its only public
+            reflection surface is <see cref="P:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable.Count"/>.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable.Count">
+            <summary>Number of live entries (safe to expose; used by health counters).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable.Tokenize(System.String)">
+            <summary>
+            Stores <paramref name="secretValue"/> and returns an OPAQUE token:
+            <c>secret:ref:&lt;16-random-bytes-hex&gt;:&lt;counter&gt;</c>. The token is
+            cryptographically random and derived from no part of the secret (R032), so a
+            journal reveals nothing about candidate values and identical secrets are not
+            correlatable within or across runs. The earlier <c>sha256:&lt;prefix&gt;</c> form
+            leaked a 48-bit hash prefix of the credential.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable.TryResolve(System.String,System.String@)">
+            <summary>Resolves a token to its secret; effect-runner use only.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable.Remove(System.String)">
+            <summary>Removes one entry (open attempt completed or failed).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Redaction.SecretSideTable.RemoveAll(System.Collections.Generic.IEnumerable{System.String})">
+            <summary>Removes every entry in <paramref name="tokens"/> (session closed).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayDivergence">
+            <summary>Where and how a replay diverged from the recorded journal (SPEC §13.2).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayDivergence.Seq">
+            <summary>Journal seq at which the divergence was detected.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayDivergence.Recorded">
+            <summary>What the journal recorded (kind/type/digest).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayDivergence.Replayed">
+            <summary>What replay produced instead.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayDivergence.CauseChain">
+            <summary>Cause chain from the divergent envelope back to its root.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayOutcome">
+            <summary>Replay verdict (SPEC §13.2, R006).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayOutcome.Verified">
+            <summary>Every recorded output matched and no expected output was left unrecorded at end of journal.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayOutcome.Diverged">
+            <summary>An output's kind/type/corr/digest mismatched, or an output was missing/extra at a causal position.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayOutcome.Incomplete">
+            <summary>The journal ended (or a partial <c>until</c> stop) with reduced-but-unrecorded outputs still pending — a truncated tail.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult">
+            <summary>Outcome of replaying one journal.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult.Outcome">
+            <summary>The replay verdict.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult.Identical">
+            <summary>True only on an exact, complete match (I7) — never on a truncated tail.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult.PendingOutputCount">
+            <summary>Number of expected outputs the reducer produced that the journal never recorded (truncation).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult.OutboundDigests">
+            <summary>Digest of every outbound RPC envelope, in order, as produced by replay.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult.Divergence">
+            <summary>First divergence, when not identical.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult.FinalState">
+            <summary>Core state after the last replayed envelope (redacted by construction).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Runtime.Replay.ReplayResult.LastSeq">
+            <summary>Seq of the last envelope replayed.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Runtime.Replay.JournalReplayer">
+            <summary>
+            Replays a journal through the pure reducer without re-executing effects
+            (SPEC §13.2): recorded <c>effect.res</c> envelopes are fed back in, and every
+            recorded output envelope is matched by causal position and digest against what
+            the reducer produces now.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Replay.JournalReplayer.Replay(System.Collections.Generic.IEnumerable{Microsoft.SqlTools.Sts2.Runtime.Envelopes.Sts2Envelope},System.Nullable{System.Int64})">
+            <summary>Replays <paramref name="envelopes"/>, optionally stopping after <paramref name="untilSeq"/>.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Replay.JournalReplayer.CauseChainOf(System.Collections.Generic.IReadOnlyDictionary{System.Int64,System.Nullable{System.Int64}},System.Int64)">
+            <summary>Walks the cause chain from <paramref name="seq"/> to its root using recorded causes.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Runtime.Replay.JournalReplayer.DumpState(Microsoft.SqlTools.Sts2.Core.CoreState,System.Int64)">
+            <summary>
+            Deterministic redacted JSON dump of a Core state (SPEC §12.2, I16), in the one
+            shared <see cref="T:Microsoft.SqlTools.Sts2.Core.CoreStateDump"/> format so replay state compares byte-for-byte
+            against the live <c>diagnostics.state</c> Core portion.
+            </summary>
+        </member>
+    </members>
+</doc>

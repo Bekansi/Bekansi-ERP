@@ -1,0 +1,345 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Abstractions</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.IDbDriver">
+            <summary>
+            The driver port (SPEC §10.1). No ADO.NET types, no provider exception types:
+            failures surface as <see cref="T:Microsoft.SqlTools.Sts2.Abstractions.DbDriverException"/> with stable Sts2.* codes.
+            Core never sees these interfaces; the Runtime effect runner owns all instances.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.IDbDriver.Name">
+            <summary>Driver name as advertised by <c>v2/initialize</c> (for example <c>sqlclient</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.IDbDriver.Capabilities">
+            <summary>Static capabilities of this driver.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.IDbDriver.OpenAsync(Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest,System.Threading.CancellationToken)">
+            <summary>Opens a session. Cancellation must abort promptly and surface as <see cref="T:System.OperationCanceledException"/>.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.IDbSession">
+            <summary>One open database session.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.IDbSession.Server">
+            <summary>Server facts captured at open.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.IDbSession.ExecuteAsync(Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest,System.Threading.CancellationToken)">
+            <summary>Executes SQL, streaming events forward-only (used from M3).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.IDbSession.CancelAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Best-effort cancel of the active query.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.DriverCapabilities">
+            <summary>What a driver can do; reported through <c>v2/initialize</c>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverCapabilities.Dialects">
+            <summary>Dialects this driver speaks (for example <c>tsql</c>, <c>sqlite</c>, <c>neutral</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverCapabilities.Production">
+            <summary>True for production drivers; false for test/portable ones.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest">
+            <summary>Sanitized open request; the secret arrives as resolved material, never a token.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest.Server">
+            <summary>Server address (for example <c>tcp:host,1433</c> or a file path for sqlite).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest.Database">
+            <summary>Initial database/catalog; driver default when null.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest.Auth">
+            <summary>Authentication material resolved from the secret side table at the edge.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest.ConnectTimeoutMs">
+            <summary>Open timeout in milliseconds; 0 means driver default.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest.ApplicationName">
+            <summary>Application name for connection metadata.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ConnectionOpenRequest.Options">
+            <summary>Provider-specific options as key/value strings.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.SecretMaterial">
+            <summary>Resolved credential material (SPEC §10.1: passed only to the effect runner).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.SecretMaterial.Kind">
+            <summary><c>sqlLogin</c>, <c>accessToken</c>, or <c>integrated</c>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.SecretMaterial.User">
+            <summary>User name for sqlLogin, display user otherwise.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.SecretMaterial.Secret">
+            <summary>Password or token; null for integrated auth. Never logged or journaled.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.SecretMaterial.ToString">
+            <summary>Returns a diagnostic representation with credential material redacted.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ServerInfo">
+            <summary>Server facts captured at open (SPEC §7.4 result shape).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerInfo.Product">
+            <summary>Product display name.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerInfo.Version">
+            <summary>Server version string.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerInfo.EngineEdition">
+            <summary>Engine edition display name when known (serverproperty('Edition')).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerInfo.EngineEditionId">
+            <summary>
+            Numeric engine edition when known (serverproperty('EngineEdition')):
+            5 = Azure SQL Database, 8 = Managed Instance, … Clients use this for
+            exact platform gating (USE vs reconnect on database switch) — the
+            display name cannot distinguish SQL DB from MI (both "SQL Azure").
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerInfo.Dialect">
+            <summary>SQL dialect the session speaks.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest">
+            <summary>Query execution request over the port (used from M3).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.QueryId">
+            <summary>Deterministic query id from Core.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.Sql">
+            <summary>SQL text (resolved at the edge; Core only ever holds digests in product capture).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.QueryTimeoutMs">
+            <summary>Query timeout in milliseconds; 0 means provider default.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.PageRows">
+            <summary>Max rows per page.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.PageBytes">
+            <summary>Max bytes per page.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.MaxCellBytes">
+            <summary>
+            Per-cell byte bound (QO-4): lets the driver STREAM large values —
+            bounded prefix plus honest truncation metadata — instead of
+            materializing them for the encoder to truncate later. 0 means the
+            pinned default. The encoder remains the authoritative bound for
+            values the driver did not pre-bound.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.VectorBinary">
+            <summary>
+            True when the query negotiated <c>options.vectorEncoding = "binary-v1"</c>
+            (D-0019): native vector columns come back as <see cref="T:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorValue"/>
+            typed cells instead of the JSON-text representation.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.QueryExecuteRequest.SpatialWkb">
+            <summary>
+            True when the query negotiated <c>options.spatialEncoding = "wkb-v1"</c>
+            (D-0020): native geometry/geography columns come back as complete,
+            provider-neutral WKB cells instead of SQL Server CLR serialization bytes.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.DbDriverException">
+            <summary>
+            Stable driver failure (SPEC §10.2): <see cref="P:Microsoft.SqlTools.Sts2.Abstractions.DbDriverException.Code"/> is one of the Sts2.* error
+            identities; provider detail is data, never a provider exception type.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.DbDriverException.#ctor(System.String,System.String,Microsoft.SqlTools.Sts2.Abstractions.ServerErrorDetail,System.Exception)">
+            <summary>Creates a classified driver failure.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DbDriverException.Code">
+            <summary>Stable Sts2.* error identity.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DbDriverException.Server">
+            <summary>Server error numbers when the failure came from the engine.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ServerErrorDetail">
+            <summary>Engine error numbers (SPEC §7.6 <c>data.server</c> shape).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerErrorDetail.Number">
+            <summary>Engine error number.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerErrorDetail.Severity">
+            <summary>Engine severity.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerErrorDetail.State">
+            <summary>Engine state.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ServerErrorDetail.Line">
+            <summary>Line number when applicable.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ExecEvent">
+            <summary>One event observed while executing a query (SPEC §10.1). Used from M3.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ExecStarted">
+            <summary>Execution accepted by the engine.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.ExecStarted.#ctor(System.String)">
+            <summary>Execution accepted by the engine.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ResultSetStarted">
+            <summary>A result set began.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.ResultSetStarted.#ctor(System.Int32,System.Collections.Generic.IReadOnlyList{Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo})">
+            <summary>A result set began.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.RowsPage">
+            <summary>One forward-only page of rows; cells are wire-encoded values.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.RowsPage.#ctor(System.Int32,System.Int32,System.Int64,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{System.Object}})">
+            <summary>One forward-only page of rows; cells are wire-encoded values.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ServerMessage">
+            <summary>An engine info or error message, as data.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.ServerMessage.#ctor(System.String,System.Int32,System.Int32,System.String,System.Nullable{System.Int32})">
+            <summary>An engine info or error message, as data.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ResultSetCompleted">
+            <summary>A result set finished.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.ResultSetCompleted.#ctor(System.Int32,System.Int64)">
+            <summary>A result set finished.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ExecCompleted">
+            <summary>
+            Execution finished. Database is the connection's CURRENT database when
+            the driver can observe it (SqlClient tracks ENVCHANGE) — the client's
+            source of truth for USE statements executed in scripts.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Abstractions.ExecCompleted.#ctor(System.Collections.Generic.IReadOnlyList{System.Int64},System.String)">
+            <summary>
+            Execution finished. Database is the connection's CURRENT database when
+            the driver can observe it (SqlClient tracks ENVCHANGE) — the client's
+            source of truth for USE statements executed in scripts.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue">
+            <summary>
+            A large cell the DRIVER pre-bounded by streaming (QO-4): the retained
+            prefix plus honest metadata, produced without ever materializing the
+            full value. Exactly one of <see cref="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.PrefixText"/>/<see cref="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.PrefixBytes"/>
+            is set per <see cref="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.Kind"/>. <see cref="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.TotalBytes"/> counts the full
+            value's bytes (UTF-8 for text) and <see cref="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.DigestHex"/> is the
+            sha256 of the full value, both computed while streaming — the encoder
+            emits the SPEC §7.7 truncation wrapper from these fields verbatim.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.Kind">
+            <summary>"string" or "binary" — how the prefix decodes.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.PrefixText">
+            <summary>Retained text prefix (Kind == "string").</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.PrefixBytes">
+            <summary>Retained binary prefix (Kind == "binary").</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.TotalBytes">
+            <summary>Full value byte count (UTF-8 for text), streamed.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverTruncatedValue.DigestHex">
+            <summary>sha256 hex of the full value bytes, streamed.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorValue">
+            <summary>
+            A typed float32 vector cell read natively by the driver (D-0019): explicit
+            little-endian IEEE 754 component bytes, produced only for queries that
+            negotiated <c>options.vectorEncoding = "binary-v1"</c>. Vectors are never
+            truncated — a vector is complete or <see cref="T:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorUnavailableValue"/>.
+            Provider CLR vector types stop at the driver boundary; this record is the
+            provider-neutral form the encoder emits verbatim as the SPEC §7.7 vector tag.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorValue.Dimensions">
+            <summary>Component count (authoritative per cell, over column metadata).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorValue.BaseType">
+            <summary>Base component type; "float32" in v1.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorValue.Encoding">
+            <summary>Component byte encoding; "f32le" in v1.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorValue.ComponentBytes">
+            <summary>Little-endian component bytes; length == Dimensions * 4 for float32.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorUnavailableValue">
+            <summary>
+            A vector cell the driver could not transport as typed components (D-0019):
+            honest sentinel with a stable reason, never a partial vector.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorUnavailableValue.Dimensions">
+            <summary>Component count when determinable.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorUnavailableValue.BaseType">
+            <summary>Base type when determinable (for example "float16").</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverVectorUnavailableValue.Reason">
+            <summary>"unsupportedBaseType" | "providerValueMismatch" | "decodeFailed" | "cellLimit".</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialValue">
+            <summary>
+            Complete SQL geometry/geography interchange value (D-0020). The SqlClient
+            provider's CLR/native representations stop at the driver boundary.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialValue.Kind">
+            <summary>"geometry" or "geography".</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialValue.Srid">
+            <summary>Authoritative SQL spatial reference identifier.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialValue.Wkb">
+            <summary>Complete AsBinaryZM() bytes; never a prefix.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialUnavailableValue">
+            <summary>A cell-local, honest failure to produce complete spatial WKB.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialUnavailableValue.Kind">
+            <summary>"geometry" or "geography".</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialUnavailableValue.Reason">
+            <summary>Stable privacy-safe failure reason.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialUnavailableValue.Srid">
+            <summary>SRID when conversion reached that fact.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.DriverSpatialUnavailableValue.SourceBytes">
+            <summary>Native provider byte count when cheaply available.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo">
+            <summary>Column metadata: engine type names verbatim plus normalized fields (SPEC §7.7).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.Name">
+            <summary>Column name.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.EngineType">
+            <summary>Engine type name verbatim.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.Nullable">
+            <summary>True when the column allows nulls; null when unknown.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.Precision">
+            <summary>Numeric precision when known.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.Scale">
+            <summary>Numeric scale when known.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.Length">
+            <summary>Max length when known.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.Collation">
+            <summary>Collation when known.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.SpatialKind">
+            <summary>"geometry"/"geography" only when WKB v1 was negotiated.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Abstractions.ColumnInfo.SpatialEncoding">
+            <summary>"wkb-v1" only when WKB v1 was negotiated.</summary>
+        </member>
+    </members>
+</doc>

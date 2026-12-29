@@ -1,0 +1,307 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Microsoft.SqlTools.Sts2.Core</name>
+    </assembly>
+    <members>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.CoreEnvelope">
+            <summary>
+            Core's view of one journaled input envelope (SPEC §9.2). Pure data: ids, names,
+            and an immutable JSON payload — never driver handles, tokens, or live resources.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreEnvelope.Seq">
+            <summary>Journal sequence number; Core derives all generated ids from it.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreEnvelope.Kind">
+            <summary>Envelope kind (<c>rpc.in.request</c>, <c>effect.res</c>, <c>control</c>, ...).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreEnvelope.Type">
+            <summary>RPC method, effect name, or control signal name.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreEnvelope.SessionId">
+            <summary>Logical session id when applicable.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreEnvelope.Corr">
+            <summary>Correlation id (JSON-RPC id or effect id).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreEnvelope.Payload">
+            <summary>Sanitized payload; secrets are already SecretRef tokens.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.CoreOutput">
+            <summary>Something Core wants done. Runtime journals each output, then acts on it.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.RpcResultOutput">
+            <summary>Send a JSON-RPC result for the request correlated by <paramref name="Corr"/>.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.RpcResultOutput.#ctor(System.String,System.Text.Json.JsonElement)">
+            <summary>Send a JSON-RPC result for the request correlated by <paramref name="Corr"/>.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.RpcErrorOutput">
+            <summary>Send a JSON-RPC error (numeric code on the wire, stable identity in DataCode).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.RpcErrorOutput.#ctor(System.String,System.Int32,System.String,System.String)">
+            <summary>Send a JSON-RPC error (numeric code on the wire, stable identity in DataCode).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.RpcNotifyOutput">
+            <summary>Send a JSON-RPC notification.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.RpcNotifyOutput.#ctor(System.String,System.Text.Json.JsonElement)">
+            <summary>Send a JSON-RPC notification.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.EffectRequestOutput">
+            <summary>Run an effect; the response re-enters the coordinator as an <c>effect.res</c> envelope.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.EffectRequestOutput.#ctor(System.String,System.String,System.Text.Json.JsonElement,System.String)">
+            <summary>Run an effect; the response re-enters the coordinator as an <c>effect.res</c> envelope.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.DiagnosticOutput">
+            <summary>Journal a diagnostic.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.DiagnosticOutput.#ctor(System.String,System.Text.Json.JsonElement)">
+            <summary>Journal a diagnostic.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.ConfigChangedOutput">
+            <summary>
+            Journal a configuration change (SPEC §8.4/§11.1). Core has already applied the new
+            config to its state and bumped the version; this output records it in the trace so
+            the change is replay-visible (I15) and the Runtime can enact the new capture mode.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.ConfigChangedOutput.#ctor(System.Text.Json.JsonElement)">
+            <summary>
+            Journal a configuration change (SPEC §8.4/§11.1). Core has already applied the new
+            config to its state and bumped the version; this output records it in the trace so
+            the change is replay-visible (I15) and the Runtime can enact the new capture mode.
+            </summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.CoreDecision">
+            <summary>The reducer's verdict: the next state plus everything to do (SPEC §9.2).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.CoreDecision.#ctor(Microsoft.SqlTools.Sts2.Core.CoreState,System.Collections.Immutable.ImmutableArray{Microsoft.SqlTools.Sts2.Core.CoreOutput})">
+            <summary>The reducer's verdict: the next state plus everything to do (SPEC §9.2).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.CoreDecision.StateOnly(Microsoft.SqlTools.Sts2.Core.CoreState)">
+            <summary>A decision that changes state and does nothing else.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.ConnectionPhase">
+            <summary>Lifecycle phase of one connection.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.ConnectionPhase.Opening">
+            <summary>Open effect in flight.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.ConnectionPhase.Open">
+            <summary>Session established.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.ConnectionPhase.Closing">
+            <summary>Close effect in flight.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.ConnectionInfo">
+            <summary>Pure state of one connection. Handle ids are serializable tokens, never live objects.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.ConnectionId">
+            <summary>Server-generated connection id (<c>c-&lt;seq&gt;</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.OpenId">
+            <summary>Client-generated open id.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.Phase">
+            <summary>One of <see cref="T:Microsoft.SqlTools.Sts2.Core.ConnectionPhase"/>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.OpenCorr">
+            <summary>Corr of the open request awaiting its terminal response (I1).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.HandleId">
+            <summary>Serializable driver-session handle id once open.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.CloseCorr">
+            <summary>Corr of the close request awaiting its terminal response.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.CancelRequested">
+            <summary>True after <c>connection.cancel</c> targeted the in-flight open.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.ActiveQueryId">
+            <summary>The single active query on this connection (SPEC §7.9: one at a time).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.ConnectionInfo.CloseAfterQuery">
+            <summary>True when a close waits for the active query to reach a terminal state.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.QueryPhase">
+            <summary>Lifecycle phase of one query.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.QueryPhase.Running">
+            <summary>Streaming or about to stream.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.QueryPhase.CancelRequested">
+            <summary>Cancel requested; awaiting the terminal driver event.</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.QueryPhase.Disposing">
+            <summary>Dispose requested on an active query; awaiting the runner's pump-stopped confirmation (D-0011).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.QueryPhase.Completed">
+            <summary>Terminal: query.complete sent exactly once (I2).</summary>
+        </member>
+        <member name="F:Microsoft.SqlTools.Sts2.Core.QueryPhase.Disposed">
+            <summary>Disposed: resources released, further output suppressed (I3).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.QueryInfo">
+            <summary>Pure state of one query. Never contains row cells (SPEC §9.2).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.QueryId">
+            <summary>Server-generated query id (<c>q-&lt;seq&gt;</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.ConnectionId">
+            <summary>Owning connection.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.Phase">
+            <summary>One of <see cref="T:Microsoft.SqlTools.Sts2.Core.QueryPhase"/>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.PagesSent">
+            <summary>Rows pages sent to the client so far.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.PagesAcked">
+            <summary>Rows pages acked by the client (count, monotonic).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.CreditOutstanding">
+            <summary>Credit granted to the effect runner not yet consumed by a page.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.UnackedPages">
+            <summary>
+            Pages sent but not yet acknowledged, keyed by their cumulative per-query ordinal.
+            Values identify the wire page as <c>resultSetId:pageSeq</c>. This ledger is bounded
+            by the query window and makes the per-page ack form idempotent.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.QueryInfo.CompleteSent">
+            <summary>True once <c>query.complete</c> was emitted (I2/I3 guard).</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.DriverDescriptor">
+            <summary>A driver advertised by <c>v2/initialize</c>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.DriverDescriptor.Name">
+            <summary>Driver name (<c>sqlclient</c>, <c>sqlite</c>, <c>fake</c>).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.DriverDescriptor.Dialects">
+            <summary>Dialects the driver speaks.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.DriverDescriptor.Production">
+            <summary>True for production drivers.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.CoreState">
+            <summary>
+            Immutable Core state. Connection machine is live (M2); query machine lands in M3;
+            the toy machine remains until M3 as spine scaffolding. Never contains row cells,
+            secrets, or live handles (SPEC §9.2). All maps are sorted for deterministic output
+            ordering (SPEC §9.3.5).
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.Initial">
+            <summary>
+            The one and only initial state. Session config (service version, drivers)
+            enters through a journaled <c>session.start</c> control envelope, never
+            through construction — otherwise replay would start from a different state
+            than the live run did.
+            </summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.LastSeq">
+            <summary>Seq of the last envelope this state reflects.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.ShuttingDown">
+            <summary>True after a lifecycle shutdown/exit signal.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.Initialized">
+            <summary>True after the first <c>v2/initialize</c>; repeated calls do not reset state.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.ServiceVersion">
+            <summary>Service version reported by initialize/ping.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.MaxConnections">
+            <summary>Connection limit; configurable via journaled session.start limits.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.RowCapture">
+            <summary>Row capture mode (<c>full</c> | <c>digest</c>); seeded by session.start, changed by setCapture (SPEC §8.4).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.SqlCapture">
+            <summary>SQL capture mode (<c>text</c> | <c>digest</c>); seeded by session.start, changed by setCapture (SPEC §8.4).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.MaxRowCapture">
+            <summary>Host policy ceiling for row capture (D-0012): setCapture may not exceed this. Product denies <c>full</c>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.MaxSqlCapture">
+            <summary>Host policy ceiling for SQL capture (D-0012): setCapture may not exceed this. Product denies <c>text</c>.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.ConfigVersion">
+            <summary>Monotonic config snapshot version; bumped on each capture change (SPEC §8.4, I15).</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.Drivers">
+            <summary>Drivers available in this composition.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.Connections">
+            <summary>Connections by connection id.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.OpenIdToConnectionId">
+            <summary>In-flight and open openId index for cancel routing and duplicate detection.</summary>
+        </member>
+        <member name="P:Microsoft.SqlTools.Sts2.Core.CoreState.Queries">
+            <summary>Queries by query id, including terminal ones until disposal completes.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.CoreStateDump">
+            <summary>
+            The single, deterministic, redacted dump of a Core state (SPEC §12.2, I16). One
+            format, shared by live <c>v2/diagnostics.state</c>, replay <c>until --seq</c>,
+            scenario diffs, and exports, so a viewer can compare live and replayed state without
+            spurious differences. It contains ids, phases, counters, and the machine flags that
+            explain why a connection or query is parked — never secrets, row cells, or SQL text.
+            Runtime-only facts (driver leases, queue depth, config version) are NOT here; they
+            are overlaid on the live response at the coordinator edge, since replay cannot know them.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.CoreStateDump.ToJson(Microsoft.SqlTools.Sts2.Core.CoreState,System.Int64)">
+            <summary>Produces the canonical redacted JSON dump of <paramref name="state"/> at <paramref name="atSeq"/>.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.CoreStateDump.ToNode(Microsoft.SqlTools.Sts2.Core.CoreState,System.Int64)">
+            <summary>The dump as a mutable node, so the live path can attach a Runtime overlay.</summary>
+        </member>
+        <member name="T:Microsoft.SqlTools.Sts2.Core.Sts2CoreReducer">
+            <summary>
+            The pure synchronous reducer (SPEC §9.2): no I/O, no time, no randomness, no
+            exceptions as control flow. M3 implements the connection and query machines;
+            backpressure credit lives here, the enumerator pull loop lives in the runner.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.Sts2CoreReducer.Decide(Microsoft.SqlTools.Sts2.Core.CoreState,Microsoft.SqlTools.Sts2.Core.CoreEnvelope)">
+            <summary>Decides the next state and outputs for one journaled input envelope.</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.Sts2CoreReducer.EffectiveMaxCellBytes(System.Nullable{System.Text.Json.JsonElement})">
+            <summary>
+            The per-cell wire bound for one query (STS2-3, SPEC §7.5/§7.7): a client may
+            LOWER the bound below the pinned <c>sts2.results.maxCellBytes</c> default via
+            <c>options.maxCellBytes</c>. Absent, zero, negative, or non-integer values mean
+            the default (today's behavior); larger values clamp to the default — the client
+            can never raise the service's memory/frame protection. Total, never throws.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.Sts2CoreReducer.EffectiveLoweredOption(System.Nullable{System.Text.Json.JsonElement},System.String,System.Int32)">
+            <summary>
+            Lower-only option normalization (STS2-3 semantics, reused for pageRows and
+            pageBytes in QO-3): a positive integer LOWERS the pinned default; absent,
+            zero, negative, or non-integer values mean the default; larger values clamp
+            to the default — the client can never raise the service's memory/frame
+            protection. Total, never throws.
+            </summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.Sts2CoreReducer.OptionIsTrue(System.Nullable{System.Text.Json.JsonElement},System.String)">
+            <summary>True only when options.{name} is literal true (QO-5 opt-ins).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.Sts2CoreReducer.OptionIsLiteral(System.Nullable{System.Text.Json.JsonElement},System.String,System.String)">
+            <summary>True only when options.{name} is exactly the literal string (D-0019 opt-ins).</summary>
+        </member>
+        <member name="M:Microsoft.SqlTools.Sts2.Core.Sts2CoreReducer.EffectiveQueryTimeoutMs(System.Nullable{System.Text.Json.JsonElement})">
+            <summary>
+            `options.queryTimeoutMs` (SPEC §7.5): positive passes through to the provider
+            command timeout; absent/zero/negative/non-integer means 0 = provider default.
+            No upper clamp — a long timeout raises no service memory risk.
+            </summary>
+        </member>
+    </members>
+</doc>
