@@ -32,10 +32,12 @@ Workers runtime before production is selected. If that integration is not
 supported by the chosen database service, use a Node.js host for the Next.js
 server rather than removing backend functionality or exporting a static site.
 
-No Cloudflare account, deployment credentials, production database, or
-production authentication provider is configured in this repository. For that
-reason, this change does not add an unverified Workers deployment workflow or
-claim a successful deployment.
+No Cloudflare deployment configuration, Cloudflare credentials, production
+database, or production authentication provider was available in this session.
+The repository Actions settings API was not accessible to this session, so
+existing Actions secrets could not be inspected. For that reason, this change
+does not add an unverified Workers deployment workflow or claim a successful
+deployment.
 
 ## Required production setup
 
