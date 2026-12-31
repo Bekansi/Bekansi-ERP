@@ -100,6 +100,7 @@ hierarchy, stock balance, or movement workflow is implemented yet.
 
 ## Evidence reports
 
+- [DEPLOYMENT.md](./DEPLOYMENT.md)
 - [PHASE1_AUDIT_REPORT.md](./PHASE1_AUDIT_REPORT.md)
 - [PHASE1_SECURITY_REMEDIATION_REPORT.md](./PHASE1_SECURITY_REMEDIATION_REPORT.md)
 - [PHASE1_VERIFICATION_REPORT.md](./PHASE1_VERIFICATION_REPORT.md)
@@ -119,5 +120,8 @@ hierarchy, stock balance, or movement workflow is implemented yet.
 - [DEVELOPMENT_STATUS.md](./DEVELOPMENT_STATUS.md)
 
 The current UI is a foundation screen, not a complete ERP. Phase 2 has begun
-with the protected warehouse API only; no deployment, live external
-integration, or production data access was performed.
+with the protected warehouse API only. The Pages deployment was replaced with
+CI because this server-backed application is not compatible with static-only
+hosting; see [DEPLOYMENT.md](./DEPLOYMENT.md) for the production target and
+remaining setup requirements. No production deployment or data access was
+performed.
